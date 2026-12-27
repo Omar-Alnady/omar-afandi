@@ -47,6 +47,29 @@ pub enum Mode {
     PrefixSuffix { prefix: String, suffix: String },
 }
 
+/// PowerRename's "Enumerate items": a counter added after the name the mode computed, before the extension. It runs on top of any
+/// mode, so a find-and-replace and a number come in one pass, the way PowerRename does them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Enumerate {
+    pub start: i64,
+    pub step: i64,
+    /// Digits to fill with zeros (1 = none).
+    pub pad: usize,
+    /// Between the name and the number; empty puts them side by side.
+    pub separator: char,
+}
+
+impl Enumerate {
+    pub fn new(start: i64, step: i64, pad: usize) -> Self {
+        Self { start, step, pad: pad.clamp(1, 9), separator: '_' }
+    }
+
+    fn number(&self, idx: usize) -> String {
+        let n = self.start.saturating_add(self.step.saturating_mul(idx as i64));
+        format!("{:0width$}", n, width = self.pad)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenameSpec {
     pub mode: Mode,
@@ -54,11 +77,13 @@ pub struct RenameSpec {
     pub include_ext: bool,
     /// Names of sibling entries that are NOT part of the batch (collision check, case-insensitive).
     pub existing: Vec<String>,
+    /// A counter on top of the mode's result (PowerRename's numbering).
+    pub enumerate: Option<Enumerate>,
 }
 
 impl RenameSpec {
     pub fn new(mode: Mode) -> Self {
-        Self { mode, include_ext: false, existing: Vec::new() }
+        Self { mode, include_ext: false, existing: Vec::new(), enumerate: None }
     }
 }
 
@@ -334,6 +359,15 @@ fn transform(item: &RenameItem, idx: usize, spec: &RenameSpec, re: Option<&Resul
             format!("{words}{ext_part}")
         }
         Mode::PrefixSuffix { prefix, suffix } => format!("{prefix}{target}{suffix}"),
+    };
+    // PowerRename's numbering: after whatever the mode made of the name, before the extension. A name that already ends in a
+    // separator does not get a second one.
+    let body = match spec.enumerate {
+        Some(e) => {
+            let sep = if body.is_empty() || body.ends_with([e.separator, '_', '-', ' ', '.']) { String::new() } else { e.separator.to_string() };
+            format!("{body}{sep}{}", e.number(idx))
+        }
+        None => body,
     };
     Ok(format!("{body}{tail}"))
 }

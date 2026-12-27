@@ -47,6 +47,10 @@ pub struct BulkRename {
     case_insensitive: bool,
     regex: bool,
     include_ext: bool,
+    /// PowerRename's numbering, on top of whatever the tab computes.
+    enumerate: bool,
+    enum_start: Entity<InputState>,
+    enum_pad: Entity<InputState>,
     case_kind: CaseKind,
     results: Vec<Result<String, RenameError>>,
     meta_ready: bool,
@@ -126,9 +130,11 @@ impl BulkRename {
         let step = mk(window, cx, "1", "1");
         let prefix = mk(window, cx, t!("Önek"), "");
         let suffix = mk(window, cx, t!("Sonek"), "");
+        let enum_start = mk(window, cx, "1", "1");
+        let enum_pad = mk(window, cx, "2", "2");
 
         let mut subs = Vec::new();
-        for input in [&find, &replace, &pattern, &start, &step, &prefix, &suffix] {
+        for input in [&find, &replace, &pattern, &start, &step, &prefix, &suffix, &enum_start, &enum_pad] {
             subs.push(cx.subscribe_in(input, window, |this, _, ev: &InputEvent, _, cx| match ev {
                 InputEvent::Change => this.recompute(cx),
                 // Enter is the Rename button, as in File Explorer's F2 (Discord, 2026-12-25); `apply` checks what the button does
@@ -154,6 +160,9 @@ impl BulkRename {
             case_insensitive: true,
             regex: false,
             include_ext: false,
+            enumerate: false,
+            enum_start,
+            enum_pad,
             case_kind: CaseKind::Lower,
             results: Vec::new(),
             meta_ready: false,
@@ -180,7 +189,11 @@ impl BulkRename {
             Tab::Case => Mode::Case(self.case_kind),
             Tab::Affix => Mode::PrefixSuffix { prefix: text(&self.prefix), suffix: text(&self.suffix) },
         };
-        RenameSpec { mode, include_ext: self.include_ext, existing: self.siblings.clone() }
+        // the counter, when the box is ticked, on top of whatever the tab computes
+        let enumerate = self
+            .enumerate
+            .then(|| rename::Enumerate::new(num(&self.enum_start), 1, text(&self.enum_pad).trim().parse::<usize>().unwrap_or(2)));
+        RenameSpec { mode, include_ext: self.include_ext, existing: self.siblings.clone(), enumerate }
     }
 
     fn recompute(&mut self, cx: &mut Context<Self>) {
@@ -478,12 +491,27 @@ impl Render for BulkRename {
                 .into_any_element(),
         };
 
-        let options = h_flex().items_center().child(
-            checkbox("br-ext", t!("Uzantıyı da değiştir"), self.include_ext, &p).on_click(cx.listener(|this, _, _, cx| {
-                this.include_ext = !this.include_ext;
-                this.recompute(cx);
-            })),
-        );
+        let options = h_flex()
+            .gap_4()
+            .items_center()
+            .child(
+                checkbox("br-ext", t!("Uzantıyı da değiştir"), self.include_ext, &p).on_click(cx.listener(|this, _, _, cx| {
+                    this.include_ext = !this.include_ext;
+                    this.recompute(cx);
+                })),
+            )
+            // PowerRename's "Enumerate items": a counter on top of whatever the tab computes, so a find-and-replace and a number
+            // come in one pass.
+            .child(
+                checkbox("br-enum", t!("Numaralandır"), self.enumerate, &p).on_click(cx.listener(|this, _, _, cx| {
+                    this.enumerate = !this.enumerate;
+                    this.recompute(cx);
+                })),
+            )
+            .when(self.enumerate, |d| {
+                d.child(div().w(px(72.)).child(field(t!("Başlangıç"), &self.enum_start, &p)))
+                    .child(div().w(px(72.)).child(field(t!("Hane"), &self.enum_pad, &p)))
+            });
 
         let top = v_flex().px_4().py_3().gap_3().child(h_flex().child(seg)).child(controls).child(options);
 

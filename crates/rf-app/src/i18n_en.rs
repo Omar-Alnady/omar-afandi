@@ -4472,6 +4472,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Örnek: .dll için önce dnSpy, sonra Ghidra. Çift tıklama dnSpy ile açar, Ghidra \"Birlikte aç\" menüsünde bir tık ötede durur.", "Example: for .dll, dnSpy first, then Ghidra. A double click opens with dnSpy, and Ghidra stands one click away in the \"Open with\" menu."),
     ("İki panelde adı, boyutu ve tarihi aynı olan dosyaların hepsi zaten karşılaştırıldı ya da böyle dosya yok.", "Every file whose name, size and date are the same in both panels has already been compared, or there is no such file."),
     ("İşaretli olanlar panelde görünür; gizlemek ya da geri getirmek için üzerine tıklayın. Bilgisayarda olmayan bir şey (pil, Wi-Fi) zaten gösterilmez.", "The ticked ones are shown in the panel; click one to hide it or bring it back. Something the computer does not have (a battery, Wi-Fi) is not shown anyway."),
+    ("Numaralandır", "Number items"),
+    ("Hane", "Digits"),
 ];
 
 

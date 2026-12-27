@@ -22127,5 +22127,17 @@
   "key": "Pencere diğer programların üstünde kalır; PowerToys'un aynı adlı özelliği gibi",
   "tr": "Pencere diğer programların üstünde kalır; PowerToys'un aynı adlı özelliği gibi",
   "en": "Keeps the window above other programs, like PowerToys' feature of the same name"
+ },
+ {
+  "id": "c107c6a9",
+  "key": "Numaralandır",
+  "tr": "Numaralandır",
+  "en": "Number items"
+ },
+ {
+  "id": "45e67cd3",
+  "key": "Hane",
+  "tr": "Hane",
+  "en": "Digits"
  }
 ]
