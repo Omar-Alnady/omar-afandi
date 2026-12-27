@@ -134,29 +134,27 @@ pub fn is_announced(what: &str) -> bool {
 pub fn legacy_copy_running() -> bool {
     const OLD: &str = "rustyfiles";
     let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
-    // The old copy hashed its own settings folder into the name: %LocalAppData%\rustyfiles, or the folder it was given.
-    let dir = std::env::var_os("RUSTYFILES_CONFIG_DIR").map(std::path::PathBuf::from).or_else(|| {
-        std::env::var_os("LOCALAPPDATA").map(|b| std::path::PathBuf::from(b).join(OLD))
-    });
-    let suffix = match dir {
-        Some(dir) => {
-            use std::hash::{Hash, Hasher};
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            dir.to_string_lossy().to_lowercase().hash(&mut h);
-            format!("-{:08x}", h.finish() as u32)
-        }
-        None => String::new(),
-    };
-    let w = wide(&format!("Local\\{OLD}-{user}{suffix}"));
-    unsafe {
-        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, PCWSTR(w.as_ptr())) {
-            Ok(h) => {
-                let _ = CloseHandle(h);
-                true
-            }
-            Err(_) => false,
-        }
+    // An installed copy carries no settings folder in the name (portable::data_dir is None there); a portable one hashes the folder
+    // it was given. Both are asked for, so either kind is found.
+    let mut names = vec![format!("Local\\{OLD}-{user}")];
+    if let Some(dir) = std::env::var_os("RUSTYFILES_CONFIG_DIR").map(std::path::PathBuf::from) {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        dir.to_string_lossy().to_lowercase().hash(&mut h);
+        names.push(format!("Local\\{OLD}-{user}-{:08x}", h.finish() as u32));
     }
+    names.iter().any(|name| {
+        let w = wide(name);
+        unsafe {
+            match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, PCWSTR(w.as_ptr())) {
+                Ok(h) => {
+                    let _ = CloseHandle(h);
+                    true
+                }
+                Err(_) => false,
+            }
+        }
+    })
 }
 
 /// The instance of `app` runs with higher rights than this process (it was started as administrator, this one was not): its mutex
