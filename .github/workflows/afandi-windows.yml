@@ -1,0 +1,89 @@
+name: Omar Afandi build (Windows x64)
+
+# Builds عمر أفندي / Omar Afandi on a windows runner, so nothing depends on a local machine.
+# Manual run, any push to an afandi/* branch, or a tag afandi-v* which also publishes the release.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["afandi/**"]
+    tags: ["afandi-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: afandi-x64
+
+      - name: Build
+        run: cargo build --release --locked -p rf-app -p rf-dialog
+
+      - name: mpv (the video player's engine)
+        # the player is not wired in yet: a failure here must not cost him an exe
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          # mpv is GPL-2.0-or-later and ships as its own library beside the program, which stays MIT.
+          # Pinned to one build so a release is reproducible; the asset name carries that build's git hash.
+          $tag = "20261210"
+          $rel = Invoke-RestMethod "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/tags/$tag"
+          $asset = $rel.assets | Where-Object { $_.name -like "mpv-dev-x86_64-*" } | Select-Object -First 1
+          if (-not $asset) { throw "no mpv-dev-x86_64 asset in $tag" }
+          Invoke-WebRequest $asset.browser_download_url -OutFile mpv-dev.7z
+          & "C:\Program Files\7-Zip\7z.exe" e mpv-dev.7z "libmpv-2.dll" -y "-o$PWD"
+          if (-not (Test-Path libmpv-2.dll)) { throw "libmpv-2.dll not in the mpv package" }
+          Invoke-WebRequest "https://raw.githubusercontent.com/mpv-player/mpv/master/Copyright" -OutFile mpv-Copyright.txt
+
+      - name: Stage
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item target/release/OmarAfandi.exe out/
+          if (Test-Path target/release/OmarAfandi_dialog.dll) { Copy-Item target/release/OmarAfandi_dialog.dll out/ }
+          Copy-Item LICENSE out/
+          if (Test-Path AFANDI.md) { Copy-Item AFANDI.md out/ }
+          if (Test-Path README.md) { Copy-Item README.md out/ }
+          if (Test-Path libmpv-2.dll) { Copy-Item libmpv-2.dll out/ }
+          if (Test-Path mpv-Copyright.txt) { Copy-Item mpv-Copyright.txt out/ }
+          Compress-Archive -Path out/* -DestinationPath OmarAfandi-win64.zip -Force
+
+      - name: Installer (a normal Windows setup, not a zip)
+        # Velopack is what the upstream project uses: Setup.exe, a Start Menu entry, an uninstaller and the update
+        # channel. Unsigned, so Windows may ask "are you sure" the first time; signing needs his certificate.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          dotnet tool install -g vpk --version 1.2.161
+          $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
+          vpk pack -u OmarAfandi -v 0.4.0 -p out -e OmarAfandi.exe --packTitle "Omar Afandi" --packAuthors "Omar Al-Nady" -i crates/rf-app/assets/rustyfiles.ico -o Releases
+          # (vpk names the setup <packId>-win-Setup.exe, not Setup.exe)
+          if (-not (Get-ChildItem Releases -Filter *Setup.exe)) { throw "vpk produced no Setup.exe" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OmarAfandi-win64
+          path: |
+            OmarAfandi-win64.zip
+            Releases/*Setup.exe
+          if-no-files-found: error
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/afandi-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: OmarAfandi-win64.zip
+          prerelease: true
+          body: "عمر أفندي / Omar Afandi - Windows x64 build."
