@@ -788,7 +788,7 @@ pub fn quick_setup_shown(cx: &App) -> bool {
 pub(crate) static TOPMOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// PowerToys' "always on top" from the Home panel: the same call the title bar's pin makes, on this window.
-fn toggle_topmost(window: &mut Window, cx: &mut App) {
+fn toggle_topmost(window: &mut Window) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     if let Ok(h) = HasWindowHandle::window_handle(window) {
         if let RawWindowHandle::Win32(w) = h.as_raw() {
@@ -798,7 +798,6 @@ fn toggle_topmost(window: &mut Window, cx: &mut App) {
                 log::warn!("always on top: {e}");
             }
             TOPMOST.store(on, Relaxed);
-            cx.notify();
         }
     }
 }
@@ -913,7 +912,7 @@ pub fn quick_setup(p: &Palette, width: f32, cx: &App) -> AnyElement {
         } else {
             crate::settings_view::switch(("qs", item as usize), p, on, move |window, cx| {
                 if item == Item::AlwaysOnTop {
-                    toggle_topmost(window, cx);
+                    toggle_topmost(window);
                 } else {
                     turn_asked(item, !on, window, cx);
                 }
