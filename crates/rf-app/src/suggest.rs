@@ -466,9 +466,16 @@ enum Item {
     Background,
     StartWithWindows,
     Admin,
+    /// The Dock's own parts, beside the one Dock switch: what it takes over from Windows (design 1.3.1).
+    HideTaskbar,
+    TaskbarFullyHidden,
+    WinKey,
+    OwnSwitcher,
+    TrayHost,
+    DesktopCover,
 }
 
-const ITEMS: [Item; 9] = [
+const ITEMS: [Item; 15] = [
     Item::FileManager,
     Item::CatchExplorer,
     Item::Dock,
@@ -478,6 +485,12 @@ const ITEMS: [Item; 9] = [
     Item::Background,
     Item::StartWithWindows,
     Item::Admin,
+    Item::HideTaskbar,
+    Item::TaskbarFullyHidden,
+    Item::WinKey,
+    Item::OwnSwitcher,
+    Item::TrayHost,
+    Item::DesktopCover,
 ];
 
 /// What is read outside the settings: the registrations (kept by the start-up and the switches) and the helper's task.
@@ -527,6 +540,14 @@ fn now() -> Now {
 }
 
 impl Item {
+    /// One of the Dock's own parts, shown beside the Dock switch.
+    fn is_dock_part(self) -> bool {
+        matches!(
+            self,
+            Item::HideTaskbar | Item::TaskbarFullyHidden | Item::WinKey | Item::OwnSwitcher | Item::TrayHost | Item::DesktopCover
+        )
+    }
+
     fn texts(self) -> (L, &'static str, &'static str) {
         match self {
             Item::FileManager => (
@@ -553,6 +574,36 @@ impl Item {
                 L::ShieldCheck,
                 t!("Yönetici izni gereken özellikler"),
                 t!("Windows bir kez izin sorar; sonra örneğin sabit diskte Disk kullanımı çok daha hızlı çıkar"),
+            ),
+            Item::HideTaskbar => (
+                L::PanelBottom,
+                t!("Dock çalışırken Windows görev çubuğunu gizle"),
+                t!("Windows'un görev çubuğu Dock çalışırken gizlenir ve Dock durunca geri gelir. Kapalıyken iki çubuk birden görünür."),
+            ),
+            Item::TaskbarFullyHidden => (
+                L::PanelBottom,
+                t!("Windows görev çubuğu hiç kayarak çıkmasın"),
+                t!("Windows'un otomatik gizlenen görev çubuğu yolda durmaz, ekranın alt kenarında Dock'un üstüne kayarak çıkmaz."),
+            ),
+            Item::WinKey => (
+                L::Command,
+                t!("Windows tuşu Omar Afandi Başlat'ını açsın"),
+                t!("Windows tuşuna tek başına basınca Windows'unki yerine Omar Afandi'ın Başlat'ı açılır; Omar Afandi Windows kabuğuyken Win+E, Win+D ve Win+R de onundur. Kapalıyken tuş Windows'undur."),
+            ),
+            Item::OwnSwitcher => (
+                L::ArrowLeftRight,
+                t!("Alt+Tab Omar Afandi'ın pencere değiştiricisini açsın"),
+                t!("Kapalıyken Alt+Tab Windows'un kendi pencere değiştiricisini açar; Dock çalışmaya devam eder."),
+            ),
+            Item::TrayHost => (
+                L::Inbox,
+                t!("Programların tepsi simgeleri Dock'ta"),
+                t!("Programların bildirim alanına koyduğu simgeler Dock'un sağ adasında durur. Kapalıyken Windows'un görev çubuğunda kalırlar; görev çubuğu gizliyse hiçbir yerde görünmezler."),
+            ),
+            Item::DesktopCover => (
+                L::Monitor,
+                t!("Omar Afandi masaüstü (duvar kâğıdı ve simgeler)"),
+                t!("Dock çalışırken Omar Afandi kendi masaüstünü çizer. Kapalıyken Windows'un masaüstü, simgeleri ve masaüstünü düzenleyen başka programlar olduğu gibi kalır ve bu sayfadaki diğer seçimler bir şey yapmaz."),
             ),
         }
     }
@@ -582,6 +633,12 @@ impl Item {
             Item::Background => s.run_in_background,
             Item::StartWithWindows => n.start_with_windows,
             Item::Admin => n.admin,
+            Item::HideTaskbar => s.shell_hide_taskbar,
+            Item::TaskbarFullyHidden => s.shell_taskbar_fully_hidden,
+            Item::WinKey => s.shell_win_key,
+            Item::OwnSwitcher => s.shell_own_switcher,
+            Item::TrayHost => s.shell_tray_host,
+            Item::DesktopCover => s.shell_desktop_cover,
         }
     }
 }
@@ -658,6 +715,12 @@ fn turn(item: Item, on: bool, cx: &mut App) {
                 crate::admin_helper::toggle(on, cx);
             }
         }
+        Item::HideTaskbar => settings::update(cx, |s| s.shell_hide_taskbar = on),
+        Item::TaskbarFullyHidden => settings::update(cx, |s| s.shell_taskbar_fully_hidden = on),
+        Item::WinKey => settings::update(cx, |s| s.shell_win_key = on),
+        Item::OwnSwitcher => settings::update(cx, |s| s.shell_own_switcher = on),
+        Item::TrayHost => settings::update(cx, |s| s.shell_tray_host = on),
+        Item::DesktopCover => settings::update(cx, |s| s.shell_desktop_cover = on),
     }
 }
 
@@ -681,6 +744,27 @@ pub(crate) fn open_folders_in_rustyfiles(dialogs: bool, window: &mut Window, cx:
     }
 }
 
+/// After Quick setup was closed, Home keeps a line to bring it back: the switches belong on Home, and the way to them should not
+/// be a hunt through Settings (the user, 2026-12-27).
+pub(crate) fn reopen_card(p: &Palette, cx: &mut App) -> Option<AnyElement> {
+    use crate::settings_view::button;
+    let s = cx.global::<Settings>();
+    if !s.quick_setup_closed || shown_items(s, &now()).is_empty() {
+        return None;
+    }
+    Some(
+        h_flex()
+            .gap_2()
+            .items_center()
+            .child(Icon::new(L::Sparkles).size(px(16.)).text_color(p.accent))
+            .child(div().flex_1().min_w_0().text_sm().text_color(p.text_secondary).child(t!("Hızlı kurulum")))
+            .child(button("quick-setup-again", p, t!("Hızlı kurulum"), |_, cx| {
+                settings::update(cx, |s| s.quick_setup_closed = false)
+            }))
+            .into_any_element(),
+    )
+}
+
 /// Whether Home shows Quick setup: not when it was closed, nor when it would be empty (on Linux, with running in the
 /// background on, nothing is left in it).
 pub fn quick_setup_shown(cx: &App) -> bool {
@@ -692,7 +776,12 @@ pub fn quick_setup_shown(cx: &App) -> bool {
 fn shown_items(s: &Settings, n: &Now) -> Vec<Item> {
     // running in the background is on by default: its row is shown only while it is off, or it would be turned off by people who
     // take a switch that is on already for one they do not need (the user, 2026-12-11)
-    ITEMS.into_iter().filter(|i| i.offered(n) && !(*i == Item::Background && s.run_in_background)).collect()
+    ITEMS
+        .into_iter()
+        .filter(|i| i.offered(n) && !(*i == Item::Background && s.run_in_background))
+        // the Dock's parts do nothing while the Dock is off, so they are not offered then
+        .filter(|i| !(i.is_dock_part() && !s.dock_enabled))
+        .collect()
 }
 
 fn home_card(p: &Palette) -> Div {
