@@ -82,7 +82,7 @@ mod volume;
 mod winrar;
 mod zipwrite;
 
-pub use edit::{EditStats, add, add_clashes, add_with, create_dir, delete, is_editable, rename};
+pub use edit::{EditStats, add, add_clashes, add_with, create_dir, delete, is_editable, rename, rename_many};
 pub use names::set_name_guess;
 pub use volume::volume_set;
 pub use winrar::{compress_rar, rar_exe};

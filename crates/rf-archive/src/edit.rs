@@ -319,6 +319,69 @@ pub fn rename(
     Ok(EditStats { renamed: info.mapped, archive_bytes: info.archive_bytes, ..Default::default() })
 }
 
+/// Renames several entries in one rewrite: `pairs` are (path inside the archive, new name in the same folder). Nothing is written
+/// in place: the archive is rewritten into `<archive>.part` and that is renamed over it only when the whole rewrite succeeded, so a
+/// failure or a cancellation leaves the original exactly as it was.
+///
+/// Collisions are refused before anything is written: a new name that another entry (not in the batch) already has, or two entries
+/// that would end up with the same name, is an error, not a guess.
+pub fn rename_many(
+    archive: &Path,
+    pairs: &[(String, String)],
+    opts: &Options,
+    progress: &mut dyn FnMut(Progress),
+    cancelled: &dyn Fn() -> bool,
+) -> Result<EditStats> {
+    ensure_editable(archive)?;
+    let _editing = Editing::wait(archive, cancelled)?;
+    if pairs.is_empty() {
+        bail!(crate::tr::tr("Yeniden adlandırılacak öğe yok"));
+    }
+    let (taken, raw) = existing_names(archive, opts)?;
+    let mut map: Vec<(String, String)> = Vec::new();
+    for (from, to_name) in pairs {
+        valid_name(to_name)?;
+        let from = norm(from);
+        if from.is_empty() {
+            bail!(crate::tr::tr("Öğe bulunamadı"));
+        }
+        let prefix = format!("{from}/");
+        if !raw.iter().any(|n| *n == from || n.starts_with(&prefix)) {
+            bail!(crate::tr::tr("Öğe bulunamadı"));
+        }
+        let parent = from.rsplit_once('/').map(|(p, _)| p).unwrap_or("");
+        map.push((from, join(parent, to_name)));
+    }
+    // the names this batch vacates (a swap, or a case-only change, is fine)
+    let leaving: HashSet<String> = map.iter().map(|(from, _)| from.to_lowercase()).collect();
+    let mut wanted: HashSet<String> = HashSet::new();
+    for (from, to) in &map {
+        let lower = to.to_lowercase();
+        if lower != from.to_lowercase() && taken.contains(&lower) && !leaving.contains(&lower) {
+            bail!(crate::tr::tr("Bu adda bir öğe zaten var"));
+        }
+        if !wanted.insert(lower) {
+            bail!(crate::tr::tr("Aynı ada çıkan iki öğe var"));
+        }
+    }
+    let mapper = |name: &str| -> Option<String> {
+        let n = norm(name);
+        let slash = if name.ends_with('/') { "/" } else { "" };
+        for (from, to) in &map {
+            if n == *from {
+                return Some(format!("{to}{slash}"));
+            }
+            let prefix = format!("{from}/");
+            if let Some(rest) = n.strip_prefix(&prefix) {
+                return Some(format!("{to}/{rest}{slash}"));
+            }
+        }
+        None
+    };
+    let info = rewrite(archive, opts, &|_| false, &mapper, Vec::new(), progress, cancelled)?;
+    Ok(EditStats { renamed: info.mapped, archive_bytes: info.archive_bytes, ..Default::default() })
+}
+
 /// Adds an empty folder entry `inner_dir/name/`. Errors: "Geçersiz ad", "Bu adda bir öğe zaten
 /// var" (case-insensitive). `EditStats::added_dirs` is 1 on success. Missing parent folders in
 /// `inner_dir` are only implied (no extra entries are written).

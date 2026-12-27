@@ -417,6 +417,33 @@ pub fn rename_inside(cx: &mut gpui::App, archive: PathBuf, inner: String, new_na
     );
 }
 
+/// Bulk rename inside an archive (several entries at once): one rewrite of the whole archive into a `.part` file that replaces it only
+/// when the rewrite finished, so the original is untouched until then. Same preview as the plain bulk rename: the dialog computes
+/// the new names and shows them before this is called.
+pub fn rename_many_inside(cx: &mut gpui::App, archive: PathBuf, inner_parent: String, pairs: Vec<(String, String)>) {
+    if pairs.is_empty() || nested_refusal(cx, &archive, Path::new(&inner_parent)) {
+        return;
+    }
+    let title = format!("{} {}", t!("Arşivde yeniden adlandırılıyor:"), crate::i18n::items(pairs.len()));
+    let (started, done) = (archive.clone(), archive);
+    crate::status_center::start_with(
+        cx,
+        title,
+        move |t| {
+            writing(&started, true);
+            let cancel = t.cancel.clone();
+            let opts = options(&started);
+            let mut prog = crate::status_center::archive_progress_pub(&t);
+            match rf_archive::rename_many(&started, &pairs, &opts, &mut prog, &|| cancel.load(std::sync::atomic::Ordering::Relaxed)) {
+                Ok(_) => Ok(true),
+                Err(e) if e.downcast_ref::<rf_archive::Cancelled>().is_some() => Ok(false),
+                Err(e) => Err(e),
+            }
+        },
+        Some(Box::new(move |_, cx| finish_write(&done, cx))),
+    );
+}
+
 /// "New folder" inside an archive.
 pub fn mkdir_inside(cx: &mut gpui::App, archive: PathBuf, inner_dir: String, name: String) {
     if nested_refusal(cx, &archive, Path::new(&inner_dir)) {

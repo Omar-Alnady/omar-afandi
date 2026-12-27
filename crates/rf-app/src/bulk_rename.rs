@@ -49,6 +49,10 @@ pub struct BulkRename {
     include_ext: bool,
     /// PowerRename's numbering, on top of whatever the tab computes.
     enumerate: bool,
+    /// Set when the batch is inside an archive: the archive file, and the folder inside it the entries share. Then nothing is
+    /// read from the disk and nothing is renamed on the disk: the archive is rewritten as a whole (see `rename_many_inside`).
+    archive: Option<PathBuf>,
+    inner_parent: String,
     enum_start: Entity<InputState>,
     enum_pad: Entity<InputState>,
     case_kind: CaseKind,
@@ -63,13 +67,32 @@ pub struct BulkRename {
 impl EventEmitter<BulkRenameEvent> for BulkRename {}
 
 pub(crate) fn can_bulk_rename(paths: &[PathBuf]) -> bool {
+    if paths.len() < 2 {
+        return false;
+    }
+    // Inside an archive: one archive, one folder in it, every entry a file of that folder. The archive file itself must be a
+    // plain one on the disk (an archive inside an archive has none of its own to rewrite).
+    if let Some((archive, _parent)) = archive_batch(paths) {
+        return crate::archive_view::open_archive_by_name(&archive).is_some();
+    }
     let Some(dir) = paths.first().and_then(|p| p.parent()).filter(|d| !d.as_os_str().is_empty()) else {
         return false;
     };
-    paths.len() >= 2
-        && !rf_win::ftp::is_remote(dir)
-        && !crate::archive_view::is_browsable_path_by_name(dir)
-        && paths.iter().all(|p| p.parent() == Some(dir))
+    !rf_win::ftp::is_remote(dir) && !crate::archive_view::is_browsable_path_by_name(dir) && paths.iter().all(|p| p.parent() == Some(dir))
+}
+
+/// The archive and the folder inside it that a batch of archive entries shares, when every path is an entry of the same archive
+/// folder. `None` for plain files on a disk.
+fn archive_batch(paths: &[PathBuf]) -> Option<(PathBuf, String)> {
+    let (archive, first_inner) = crate::archive_view::split_inside(paths.first()?)?;
+    let parent = first_inner.parent()?.to_string_lossy().replace('\\', "/");
+    for p in paths {
+        let (a, inner) = crate::archive_view::split_inside(p)?;
+        if a != archive || inner.parent()?.to_string_lossy().replace('\\', "/") != parent {
+            return None;
+        }
+    }
+    Some((archive, parent))
 }
 
 pub fn new(paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<BulkRename>) -> BulkRename {
@@ -78,6 +101,68 @@ pub fn new(paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<BulkRename
 
 impl BulkRename {
     pub fn new(paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // An archive batch: the names come from the entries themselves, and nothing on the disk is read or renamed.
+        let archive_mode = archive_batch(&paths);
+        if let Some((archive, inner_parent)) = &archive_mode {
+            let names: Vec<String> = paths
+                .iter()
+                .filter_map(|p| crate::archive_view::split_inside(p).map(|(_, inner)| inner.file_name().map(|n| n.to_string_lossy().into_owned())))
+                .flatten()
+                .collect();
+            let items: Vec<RenameItem> = names.iter().map(|n| RenameItem::new(n.clone(), false, 0)).collect();
+            let mk = |window: &mut Window, cx: &mut Context<Self>, ph: &'static str, val: &'static str| {
+                cx.new(|cx| InputState::new(window, cx).placeholder(ph).default_value(val))
+            };
+            let find = mk(window, cx, t!("Aranacak metin"), "");
+            let replace = mk(window, cx, t!("Yerine yazılacak"), "");
+            let pattern = mk(window, cx, t!("Tatil_{n:03}"), "{name}_{n:02}");
+            let start = mk(window, cx, "1", "1");
+            let step = mk(window, cx, "1", "1");
+            let prefix = mk(window, cx, t!("Önek"), "");
+            let suffix = mk(window, cx, t!("Sonek"), "");
+            let enum_start = mk(window, cx, "1", "1");
+            let enum_pad = mk(window, cx, "2", "2");
+            let mut subs = Vec::new();
+            for input in [&find, &replace, &pattern, &start, &step, &prefix, &suffix, &enum_start, &enum_pad] {
+                subs.push(cx.subscribe_in(input, window, |this, _, ev: &InputEvent, _, cx| match ev {
+                    InputEvent::Change => this.recompute(cx),
+                    InputEvent::PressEnter { .. } => this.apply(cx),
+                    _ => {}
+                }));
+            }
+            find.update(cx, |s, cx| s.focus(window, cx));
+            let mut this = Self {
+                dir: archive.clone(),
+                names,
+                items,
+                siblings: Vec::new(),
+                tab: Tab::Find,
+                find,
+                replace,
+                pattern,
+                start,
+                step,
+                prefix,
+                suffix,
+                case_insensitive: true,
+                regex: false,
+                include_ext: false,
+                enumerate: false,
+                archive: Some(archive.clone()),
+                inner_parent: inner_parent.clone(),
+                enum_start,
+                enum_pad,
+                case_kind: CaseKind::Lower,
+                results: Vec::new(),
+                meta_ready: true,
+                applying: false,
+                errors: Vec::new(),
+                _subs: subs,
+                _task: None,
+            };
+            this.recompute(cx);
+            return this;
+        }
         let dir = paths.first().and_then(|p| p.parent()).map(|p| p.to_path_buf()).unwrap_or_default();
         // Names are known immediately; metadata (dates) and siblings (conflict checks) are read
         // in the background so opening the dialog never touches the disk on the UI thread.
@@ -161,6 +246,8 @@ impl BulkRename {
             regex: false,
             include_ext: false,
             enumerate: false,
+            archive: None,
+            inner_parent: String::new(),
             enum_start,
             enum_pad,
             case_kind: CaseKind::Lower,
@@ -224,6 +311,20 @@ impl BulkRename {
             .zip(&self.results)
             .filter_map(|(o, r)| r.as_ref().ok().map(|n| (o.clone(), n.clone())))
             .collect();
+        // Inside an archive: the entries are renamed by rewriting the archive as a whole, never in place.
+        if let Some(archive) = self.archive.clone() {
+            let parent = self.inner_parent.clone();
+            let inner: Vec<(String, String)> = pairs
+                .iter()
+                .map(|(old, new)| {
+                    let path = if parent.is_empty() { old.clone() } else { format!("{parent}/{old}") };
+                    (path, new.clone())
+                })
+                .collect();
+            crate::archive_view::rename_many_inside(cx, archive, parent, inner);
+            cx.emit(BulkRenameEvent::Close);
+            return;
+        }
         let dir = self.dir.clone();
         self.applying = true;
         let work = cx.background_spawn(async move { run_plan(&dir, &pairs) });
