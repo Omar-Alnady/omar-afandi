@@ -2905,7 +2905,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: ThemePref::System,
-            language: Lang::System,
+            language: Lang::En,
             layout_direction: LayoutDirection::Auto,
             default_view: DefaultView::Adaptive,
             default_row_size: 1,
