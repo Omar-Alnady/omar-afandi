@@ -349,8 +349,11 @@ pub fn rename_many(
         if !raw.iter().any(|n| *n == from || n.starts_with(&prefix)) {
             bail!(crate::tr::tr("Öğe bulunamadı"));
         }
-        let parent = from.rsplit_once('/').map(|(p, _)| p).unwrap_or("");
-        map.push((from, join(parent, to_name)));
+        let to = {
+            let parent = from.rsplit_once('/').map(|(p, _)| p).unwrap_or("");
+            join(parent, to_name)
+        };
+        map.push((from, to));
     }
     // the names this batch vacates (a swap, or a case-only change, is fine)
     let leaving: HashSet<String> = map.iter().map(|(from, _)| from.to_lowercase()).collect();
