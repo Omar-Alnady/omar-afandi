@@ -481,6 +481,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Yer imleri çubuğunu göster/gizle", "Show/hide the bookmarks bar"),
     ("Tam ekran", "Full screen"),
     ("Her zaman üstte", "Always on top"),
+    ("Pencere diğer programların üstünde kalır; PowerToys'un aynı adlı özelliği gibi", "Keeps the window above other programs, like PowerToys' feature of the same name"),
     ("Kütüphaneler", "Libraries"),
     ("Ağ", "Network"),
     ("Kütüphane açılamadı", "Couldn't open the library"),

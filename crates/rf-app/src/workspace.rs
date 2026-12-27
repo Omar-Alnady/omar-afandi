@@ -6518,6 +6518,8 @@ impl Workspace {
                 if let Err(e) = rf_win::window::set_topmost(hwnd, on) {
                     log::warn!("always on top: {e}");
                 }
+                // (the Home panel's row shows the same switch: one value, two places)
+                crate::suggest::TOPMOST.store(on, std::sync::atomic::Ordering::Relaxed);
             }
         }
     }

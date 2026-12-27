@@ -466,6 +466,8 @@ enum Item {
     Background,
     StartWithWindows,
     Admin,
+    /// PowerToys' "always on top", as a switch with a label rather than an icon (the user, 2026-12-27).
+    AlwaysOnTop,
     /// The Dock's own parts, beside the one Dock switch: what it takes over from Windows (design 1.3.1).
     HideTaskbar,
     TaskbarFullyHidden,
@@ -475,7 +477,7 @@ enum Item {
     DesktopCover,
 }
 
-const ITEMS: [Item; 15] = [
+const ITEMS: [Item; 16] = [
     Item::FileManager,
     Item::CatchExplorer,
     Item::Dock,
@@ -485,6 +487,7 @@ const ITEMS: [Item; 15] = [
     Item::Background,
     Item::StartWithWindows,
     Item::Admin,
+    Item::AlwaysOnTop,
     Item::HideTaskbar,
     Item::TaskbarFullyHidden,
     Item::WinKey,
@@ -575,6 +578,11 @@ impl Item {
                 t!("Yönetici izni gereken özellikler"),
                 t!("Windows bir kez izin sorar; sonra örneğin sabit diskte Disk kullanımı çok daha hızlı çıkar"),
             ),
+            Item::AlwaysOnTop => (
+                L::Pin,
+                t!("Her zaman üstte"),
+                t!("Pencere diğer programların üstünde kalır; PowerToys'un aynı adlı özelliği gibi"),
+            ),
             Item::HideTaskbar => (
                 L::PanelBottom,
                 t!("Dock çalışırken Windows görev çubuğunu gizle"),
@@ -633,6 +641,7 @@ impl Item {
             Item::Background => s.run_in_background,
             Item::StartWithWindows => n.start_with_windows,
             Item::Admin => n.admin,
+            Item::AlwaysOnTop => TOPMOST.load(Relaxed),
             Item::HideTaskbar => s.shell_hide_taskbar,
             Item::TaskbarFullyHidden => s.shell_taskbar_fully_hidden,
             Item::WinKey => s.shell_win_key,
@@ -715,6 +724,8 @@ fn turn(item: Item, on: bool, cx: &mut App) {
                 crate::admin_helper::toggle(on, cx);
             }
         }
+        // (set through the window, in the switch's own handler: see `toggle_topmost`)
+        Item::AlwaysOnTop => {}
         Item::HideTaskbar => settings::update(cx, |s| s.shell_hide_taskbar = on),
         Item::TaskbarFullyHidden => settings::update(cx, |s| s.shell_taskbar_fully_hidden = on),
         Item::WinKey => settings::update(cx, |s| s.shell_win_key = on),
@@ -770,6 +781,26 @@ pub(crate) fn reopen_card(p: &Palette, cx: &mut App) -> Option<AnyElement> {
 pub fn quick_setup_shown(cx: &App) -> bool {
     let s = cx.global::<Settings>();
     !s.quick_setup_closed && !shown_items(s, &now()).is_empty()
+}
+
+/// Whether the window is held above the others, as the Quick setup row shows it. Kept here so the row and the title bar's pin
+/// read one value; the title bar's toggle writes it too (workspace.rs).
+pub(crate) static TOPMOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// PowerToys' "always on top" from the Home panel: the same call the title bar's pin makes, on this window.
+fn toggle_topmost(window: &mut Window, cx: &mut App) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    if let Ok(h) = HasWindowHandle::window_handle(window) {
+        if let RawWindowHandle::Win32(w) = h.as_raw() {
+            let hwnd = w.hwnd.get();
+            let on = !rf_win::window::is_topmost(hwnd);
+            if let Err(e) = rf_win::window::set_topmost(hwnd, on) {
+                log::warn!("always on top: {e}");
+            }
+            TOPMOST.store(on, Relaxed);
+            cx.notify();
+        }
+    }
 }
 
 /// The rows Quick setup shows.
@@ -881,7 +912,11 @@ pub fn quick_setup(p: &Palette, width: f32, cx: &App) -> AnyElement {
             crate::settings_view::button("qs-archives", p, t!("Seç"), |_, cx| turn(Item::Archives, true, cx))
         } else {
             crate::settings_view::switch(("qs", item as usize), p, on, move |window, cx| {
-                turn_asked(item, !on, window, cx);
+                if item == Item::AlwaysOnTop {
+                    toggle_topmost(window, cx);
+                } else {
+                    turn_asked(item, !on, window, cx);
+                }
                 window.refresh();
             })
         };

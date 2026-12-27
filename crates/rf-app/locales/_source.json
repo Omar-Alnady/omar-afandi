@@ -22121,5 +22121,11 @@
   "key": "Omar Afandi açılınca",
   "tr": "Omar Afandi açılınca",
   "en": "When Omar Afandi opens"
+ },
+ {
+  "id": "6d7f33df",
+  "key": "Pencere diğer programların üstünde kalır; PowerToys'un aynı adlı özelliği gibi",
+  "tr": "Pencere diğer programların üstünde kalır; PowerToys'un aynı adlı özelliği gibi",
+  "en": "Keeps the window above other programs, like PowerToys' feature of the same name"
  }
 ]
