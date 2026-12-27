@@ -127,6 +127,38 @@ pub fn is_announced(what: &str) -> bool {
     }
 }
 
+/// A copy of the program from before it was renamed (its instance group was "rustyfiles") is still running: its mutex is there
+/// under the old name, with the suffix of the old settings folder. The renamed program uses a name of its own, so a launch of it
+/// never lands in that old window; this only lets it say so, instead of leaving the user with two icons in the notification area
+/// and no idea which one is the new program.
+pub fn legacy_copy_running() -> bool {
+    const OLD: &str = "rustyfiles";
+    let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
+    // The old copy hashed its own settings folder into the name: %LocalAppData%\rustyfiles, or the folder it was given.
+    let dir = std::env::var_os("RUSTYFILES_CONFIG_DIR").map(std::path::PathBuf::from).or_else(|| {
+        std::env::var_os("LOCALAPPDATA").map(|b| std::path::PathBuf::from(b).join(OLD))
+    });
+    let suffix = match dir {
+        Some(dir) => {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            dir.to_string_lossy().to_lowercase().hash(&mut h);
+            format!("-{:08x}", h.finish() as u32)
+        }
+        None => String::new(),
+    };
+    let w = wide(&format!("Local\\{OLD}-{user}{suffix}"));
+    unsafe {
+        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, PCWSTR(w.as_ptr())) {
+            Ok(h) => {
+                let _ = CloseHandle(h);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+}
+
 /// The instance of `app` runs with higher rights than this process (it was started as administrator, this one was not): its mutex
 /// is there but this process may not open it, and its pipe refuses this process as well. Such a launch used to run as a second first
 /// instance and leave its main process and DirectLook behind (issue 1732).

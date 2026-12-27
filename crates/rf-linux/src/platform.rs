@@ -5645,6 +5645,8 @@ pub mod single_instance {
     }
     pub fn runs_elevated_elsewhere(_app: &str) -> bool { false }
     pub fn elevated_copy_runs() -> bool { false }
+    /// No pre-rename copy runs on Linux under that name: the Windows-only check is always false here.
+    pub fn legacy_copy_running() -> bool { false }
     pub fn notice(_title: &str, _text: &str) {}
 
     #[cfg(test)]

@@ -2047,6 +2047,14 @@ pub fn main() {
     }
     let promotable_primary = _instance.is_some() && !multi && !bar_preview && !dock && !snip_only;
     let primary_instance = _instance.is_some() && pick.is_none() && !quick_search && !bar_preview && !dock;
+    // A copy from before the rename can still sit in the notification area. It keeps its own instance name, so this launch
+    // never lands in its window, but the user should not be left with two icons and no way to tell which one is the new program.
+    if primary_instance && !background_start && !no_window && rf_win::single_instance::legacy_copy_running() {
+        rf_win::single_instance::notice(
+            "\u{0639}\u{0645}\u{0631} \u{0623}\u{0641}\u{0646}\u{062f}\u{064a} - Omar Afandi",
+            "\u{0646}\u{0633}\u{062e}\u{0629} \u{0642}\u{062f}\u{064a}\u{0645}\u{0629} \u{0645}\u{0646} \u{0627}\u{0644}\u{0628}\u{0631}\u{0646}\u{0627}\u{0645}\u{062c} \u{0644}\u{0627} \u{062a}\u{0632}\u{0627}\u{0644} \u{062a}\u{0639}\u{0645}\u{0644} \u{0641}\u{064a} \u{0634}\u{0631}\u{064a}\u{0637} \u{0627}\u{0644}\u{0625}\u{0634}\u{0639}\u{0627}\u{0631}\u{0627}\u{062a}. \u{0627}\u{0636}\u{063a}\u{0637} \u{0639}\u{0644}\u{064a}\u{0647}\u{0627} \u{0628}\u{0627}\u{0644}\u{0632}\u{0631} \u{0627}\u{0644}\u{0623}\u{064a}\u{0645}\u{0646} \u{0648}\u{0627}\u{062e}\u{062a}\u{0631} \u{0627}\u{0644}\u{062e}\u{0631}\u{0648}\u{062c}\u{060c} \u{062b}\u{0645} \u{0627}\u{0641}\u{062a}\u{062d} \u{0639}\u{0645}\u{0631} \u{0623}\u{0641}\u{0646}\u{062f}\u{064a} \u{0645}\u{0631}\u{0629} \u{0623}\u{062e}\u{0631}\u{0649}.\n\nAn older copy of the program is still running in the notification area. Right-click its icon, choose Quit, then open Omar Afandi again.",
+        );
+    }
     // the pointer motion blur's helper belongs to this process while the Dock is off (see cursor_blur); before the settings load,
     // which starts it. (A test copy beside the real app counts too, so the effect can be tried there.)
     cursor_blur::MAIN_OWNER.store((primary_instance || multi) && pick.is_none() && !quick_search && !bar_preview && !dock && !snip_only, std::sync::atomic::Ordering::Relaxed);
