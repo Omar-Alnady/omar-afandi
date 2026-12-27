@@ -3200,7 +3200,7 @@ impl Default for Settings {
             recent_arrivals: true,
             tab_shows_path: false,
             catch_explorer_windows: false,
-            theme_folder: "عمر أفندي مود".to_string(),
+            theme_folder: String::new(),
             file_type_colors: false,
             theme_empty_folder_icon: false,
             before_bundle: None,
