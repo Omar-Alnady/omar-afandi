@@ -1,5 +1,5 @@
 //! Settings › Advanced › "Omar Afandi as the Windows shell" (experimental): the per-user Winlogon `Shell` value, which Windows reads at
-//! sign-in instead of starting Explorer. It names `rustyfiles-shellguard.exe`, the watchdog that starts Omar Afandi' shell and gives the
+//! sign-in instead of starting Explorer. It names `OmarAfandi-shellguard.exe`, the watchdog that starts Omar Afandi' shell and gives the
 //! user Explorer back when it cannot (a crash loop, Safe Mode, Shift held at sign-in: see rf-shellguard's `machine`).
 //!
 //! Only `HKCU\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\Shell` is written or deleted: one value of the user's own, no
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 const WINLOGON: &str = r"Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
 
 /// The guard's file name, next to rustyfiles.exe in an installed copy.
-pub const GUARD_FILE: &str = "rustyfiles-shellguard.exe";
+pub const GUARD_FILE: &str = "OmarAfandi-shellguard.exe";
 
 /// Path to Windows' `ShellAppRuntime.exe` (present on Windows 11 22H2+; absent on Windows 10),
 /// matching `rf-shellguard`'s lookup.
@@ -95,9 +95,9 @@ pub fn explorer_is_shell() -> bool {
 }
 
 /// The event a guard watching this session's shell keeps open for its whole life (its escape chord's, see rf-shellguard's `main`).
-pub const GUARD_EVENT: &str = "Local\\rustyfiles-shellguard-escape";
+pub const GUARD_EVENT: &str = "Local\\OmarAfandi-shellguard-escape";
 
-/// Whether a guard may be watching this session's shell: its event can be opened, or any `rustyfiles-shellguard.exe` runs in this
+/// Whether a guard may be watching this session's shell: its event can be opened, or any `OmarAfandi-shellguard.exe` runs in this
 /// session. The process counts too because a guard Winlogon has just started makes its event only after it has started the app in
 /// the background (the sign-in of 2026-12-11: that app saw no event, started a second guard, the two shell hosts met, and the first
 /// guard fell back to Explorer with the Shell value deleted). After an update none runs at all: Velopack ends them all.
@@ -170,7 +170,7 @@ pub fn start_guard(guard: &Path) -> std::io::Result<()> {
 
 /// At uninstall: Windows gets Explorer back. Returns whether the switch was on.
 ///
-/// WHY (issue 1086: "Uninstall leaves HKCU\...\Winlogon\Shell pointing to deleted rustyfiles-shellguard.exe"). The uninstall took
+/// WHY (issue 1086: "Uninstall leaves HKCU\...\Winlogon\Shell pointing to deleted OmarAfandi-shellguard.exe"). The uninstall took
 /// every other change in Windows back but not this one, so the next sign-in tried to start a file that was gone and the user had
 /// no desktop and no taskbar until the value was deleted by hand. The value goes first, which is what the next sign-in reads. And
 /// when Omar Afandi is the shell of THIS session, Explorer is started so that the session is not left with no shell either: with
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn a_shell_value_is_ours_when_it_names_the_guard_wherever_it_was_installed() {
-        assert!(is_ours(r#""C:\Users\Me\AppData\Local\Omar Afandi\current\rustyfiles-shellguard.exe""#));
+        assert!(is_ours(r#""C:\Users\Me\AppData\Local\Omar Afandi\current\OmarAfandi-shellguard.exe""#));
         assert!(is_ours(r"D:\Apps\RUSTYFILES-SHELLGUARD.EXE"));
         assert!(!is_ours("explorer.exe"));
         assert!(!is_ours(r"C:\Program Files\OtherShell\shell.exe"));
@@ -214,8 +214,8 @@ mod tests {
 
     #[test]
     fn the_value_is_the_guard_in_quotes_and_is_recognised_either_way() {
-        let g = Path::new(r"C:\Users\Me\AppData\Local\Omar Afandi\current\rustyfiles-shellguard.exe");
-        assert_eq!(value_for(g), r#""C:\Users\Me\AppData\Local\Omar Afandi\current\rustyfiles-shellguard.exe""#);
+        let g = Path::new(r"C:\Users\Me\AppData\Local\Omar Afandi\current\OmarAfandi-shellguard.exe");
+        assert_eq!(value_for(g), r#""C:\Users\Me\AppData\Local\Omar Afandi\current\OmarAfandi-shellguard.exe""#);
         assert!(names_guard(&value_for(g), g));
         assert!(names_guard(r"c:\users\me\appdata\local\Omar Afandi\current\RUSTYFILES-SHELLGUARD.EXE", g));
         assert!(!names_guard("explorer.exe", g));

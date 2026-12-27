@@ -32,7 +32,7 @@ pub fn choose_state_dir(arg: Option<&Path>, test_mode: bool, env: &dyn Fn(&str) 
     }
     match arg.filter(|d| !d.as_os_str().is_empty()) {
         Some(d) => d.to_path_buf(),
-        None => temp.join(format!("rustyfiles-shellguard-test-{pid}")),
+        None => temp.join(format!("OmarAfandi-shellguard-test-{pid}")),
     }
 }
 
@@ -72,8 +72,8 @@ mod tests {
     fn test_mode_never_picks_the_real_state_folder() {
         let env = env_of(&[("RUSTYFILES_CONFIG_DIR", "C:\\cfg"), ("APPDATA", "C:\\roaming")]);
         let temp = Path::new("C:\\tmp");
-        assert_eq!(choose_state_dir(None, true, &env, temp, 77), PathBuf::from("C:\\tmp").join("rustyfiles-shellguard-test-77"));
-        assert_eq!(choose_state_dir(Some(Path::new("")), true, &env, temp, 77), PathBuf::from("C:\\tmp").join("rustyfiles-shellguard-test-77"));
+        assert_eq!(choose_state_dir(None, true, &env, temp, 77), PathBuf::from("C:\\tmp").join("OmarAfandi-shellguard-test-77"));
+        assert_eq!(choose_state_dir(Some(Path::new("")), true, &env, temp, 77), PathBuf::from("C:\\tmp").join("OmarAfandi-shellguard-test-77"));
         assert_eq!(choose_state_dir(Some(Path::new("D:\\mine")), true, &env, temp, 77), PathBuf::from("D:\\mine"));
         // Outside test mode the order is the old one.
         assert_eq!(choose_state_dir(None, false, &env, temp, 77), PathBuf::from("C:\\cfg"));

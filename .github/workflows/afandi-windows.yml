@@ -29,7 +29,7 @@ jobs:
           shared-key: afandi-x64
 
       - name: Build
-        run: cargo build --release --locked -p rf-app -p rf-dialog
+        run: cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard
 
       - name: mpv (the video player's engine)
         # the player is not wired in yet: a failure here must not cost him an exe
@@ -52,6 +52,7 @@ jobs:
         run: |
           New-Item -ItemType Directory out | Out-Null
           Copy-Item target/release/OmarAfandi.exe out/
+          if (Test-Path target/release/OmarAfandi-shellguard.exe) { Copy-Item target/release/OmarAfandi-shellguard.exe out/ } else { throw "the dock helper was not built" }
           if (Test-Path target/release/OmarAfandi_dialog.dll) { Copy-Item target/release/OmarAfandi_dialog.dll out/ }
           Copy-Item LICENSE out/
           if (Test-Path AFANDI.md) { Copy-Item AFANDI.md out/ }

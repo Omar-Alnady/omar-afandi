@@ -30,8 +30,8 @@ impl Names {
     pub fn real() -> Names {
         Names {
             shell_ready: "ShellReadyEvent".into(),
-            escape: "Local\\rustyfiles-shellguard-escape".into(),
-            guard_mutex: "Local\\rustyfiles-shellguard-instance".into(),
+            escape: "Local\\OmarAfandi-shellguard-escape".into(),
+            guard_mutex: "Local\\OmarAfandi-shellguard-instance".into(),
         }
     }
 
